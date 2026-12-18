@@ -1,66 +1,60 @@
-"""Utilities for parsing responses from the CertificaCFDI PAC web service.
-
-The PAC returns both successful stamps and errors as a ZIP-compressed,
-Base64-encoded XML payload, even when the HTTP response is 200. Errors are
-returned as an XML document containing an <Error codigo="..." mensaje="..."/>
-node, so they must be detected before attempting to extract the stamped CFDI.
-"""
+"""Utilities for parsing responses from the CertificaCFDI PAC web service."""
 
 import base64
 import io
 import zipfile
 from xml.etree import ElementTree
 
+TFD_TAG = "{http://www.sat.gob.mx/TimbreFiscalDigital}TimbreFiscalDigital"
 
 class PacError(Exception):
-    """Error returned by the PAC (CertificaCFDI) inside a response payload.
-
-    Raised when the response XML contains an <Error codigo=... mensaje=.../>
-    node instead of a stamped CFDI.
-    """
+    """Error returned by the PAC inside a response payload."""
 
     def __init__(self, code: str, message: str):
         self.code = code
         self.message = message
         super().__init__(f"[{code}] {message}")
 
+def _looks_like_xml(data: bytes) -> bool:
+    stripped = data.lstrip()
+    return stripped.startswith(b"<?xml") or stripped.startswith(b"<")
 
-def _extract_xml(payload: bytes) -> bytes:
-    """Extracts the XML from a Base64-encoded ZIP payload.
-
-    Handles both the case where the payload is a Base64 string encoding a ZIP
-    file and the (less common) case where it is the raw XML directly.
+def _extract_xml(payload) -> bytes:
+    """Extracts XML from a payload that may be:
+    - plain XML (str or bytes)  <- caso de tu client.py que ya descomprime
+    - base64 encoding XML directly
+    - base64 encoding a ZIP containing the XML
     """
-    # 1. Decode base64 (strip whitespace/newlines that some clients add)
-    decoded = base64.b64decode(payload.strip())
+    if isinstance(payload, str):
+        payload = payload.strip().encode("utf-8")
+    elif isinstance(payload, bytes):
+        payload = payload.strip()
 
-    # 2. If it is a ZIP archive, extract the first (and usually only) member
-    if decoded[:2] == b"PK":
+    # Already XML: nothing else to do
+    if _looks_like_xml(payload):
+        return payload
+
+    # Base64 -> ?
+    try:
+        decoded = base64.b64decode(payload, validate=False)
+    except (binascii.Error, ValueError):
+        raise ValueError("PAC response is neither XML nor valid base64")
+
+    if _looks_like_xml(decoded):
+        return decoded
+
+    if decoded[:2] == b"PK":  # ZIP
         with zipfile.ZipFile(io.BytesIO(decoded)) as zf:
             return zf.read(zf.namelist()[0])
 
-    # 3. Otherwise assume the bytes are already XML
-    return decoded
+    raise ValueError("PAC response could not be interpreted")
 
+def parse_pac_response(payload):
+    """Parses a PAC response and returns (TimbreFiscalDigital element, XML root).
 
-def parse_pac_response(payload: bytes):
-    """Parses a response payload from the PAC.
-
-    Args:
-        payload: The raw response body (ZIP+Base64 encoded XML).
-
-    Returns:
-        bytes: The CFDI XML content when the response is a successful stamp.
-
-    Raises:
-        PacError: When the response contains a PAC/SAT error instead of a
-            stamped voucher.
-        ValueError: When the payload cannot be decoded or parsed at all.
+    Raises PacError if the response contains a <Error codigo=... mensaje=.../> node.
     """
-    try:
-        xml_content = _extract_xml(payload)
-    except (ValueError, zipfile.BadZipFile) as e:
-        raise ValueError(f"PAC response could not be decoded: {e}") from e
+    xml_content = _extract_xml(payload)
 
     try:
         root = ElementTree.fromstring(xml_content)
@@ -74,4 +68,8 @@ def parse_pac_response(payload: bytes):
             message=error.get("mensaje") or "Error desconocido del PAC",
         )
 
-    return xml_content
+    tfd = root.find(f".//{TFD_TAG}")
+    if tfd is None:
+        raise ValueError("PAC response XML does not contain TimbreFiscalDigital")
+
+    return tfd, root
