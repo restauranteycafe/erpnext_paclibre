@@ -1,6 +1,8 @@
 app_name = "erpnext_paclibre"
 app_title = "Erpnext Paclibre"
 app_publisher = "restauranteycafe"
+app_email = "alan@restauranteycafe.com"
+app_description = "CFDI stamping via alternative PACs (CertificaCFDI) for ERPNext Mexico"
 app_license = "mit"
 
 required_apps = ["erpnext", "erpnext_mexico_compliance"]
