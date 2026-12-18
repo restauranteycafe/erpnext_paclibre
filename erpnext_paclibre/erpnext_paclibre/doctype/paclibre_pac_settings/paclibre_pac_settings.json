@@ -1,0 +1,63 @@
+{
+  "actions": [],
+  "creation": "2026-12-18 00:00:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "credentials_section",
+    "username",
+    "password",
+    "service_section",
+    "test_mode",
+    "endpoint_note"
+  ],
+  "fields": [
+    {
+      "fieldname": "credentials_section",
+      "fieldtype": "Section Break",
+      "label": "Credenciales Certificación CFDI"
+    },
+    {
+      "fieldname": "username",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Usuario",
+      "reqd": 1
+    },
+    {
+      "fieldname": "password",
+      "fieldtype": "Password",
+      "in_list_view": 1,
+      "label": "Contraseña",
+      "reqd": 1
+    },
+    {
+      "fieldname": "service_section",
+      "fieldtype": "Section Break",
+      "label": "Servicio"
+    },
+    {
+      "default": "1",
+      "description": "Usa getCFDiTest/getTimbreCFDiTest (sin validez fiscal). Desmarcado usa getCFDi/getTimbreCFDi de producción, mismo endpoint.",
+      "fieldname": "test_mode",
+      "fieldtype": "Check",
+      "label": "Modo de pruebas (sandbox)"
+    },
+    {
+      "fieldname": "endpoint_note",
+      "fieldtype": "HTML",
+      "options": "<p>Endpoint fijo: <code>https://www.certificacfdi.mx/appcertificacfdi40/motorCFDI.asmx</code> (producción y pruebas usan el mismo, según el manual).</p>"
+    }
+  ],
+  "index_web_pages_for_search": 0,
+  "issingle": 1,
+  "links": [],
+  "modified": "2026-12-18 00:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "Erpnext Paclibre",
+  "name": "Paclibre PAC Settings",
+  "owner": "Administrator",
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "states": []
+}

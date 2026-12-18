@@ -209,3 +209,33 @@ class CertificaCFDIClient:
         )
 
         return decode_zip(result)
+
+
+    # ---------------------------------------------------------------
+    # PRODUCCIÓN (manual p. 8-10): mismos 3 parámetros que los *Test,
+    # mismo endpoint; la cuenta debe estar activada en el PAC.
+    # ---------------------------------------------------------------
+
+    def get_cfdi(self, xml: bytes) -> bytes:
+        """Timbra y retorna el comprobante + TFD (producción)."""
+        encoded_xml = encode_zip(xml)
+        fields = "".join(
+            [
+                self._element("psUsuario", self.username),
+                self._element("psPassword", self.password),
+                self._element("pyXML", encoded_xml),
+            ]
+        )
+        return decode_zip(self._call("getCFDi", fields))
+
+    def get_timbre_cfdi(self, xml: bytes) -> bytes:
+        """Timbra y retorna únicamente el nodo TFD (producción)."""
+        encoded_xml = encode_zip(xml)
+        fields = "".join(
+            [
+                self._element("psUsuario", self.username),
+                self._element("psPassword", self.password),
+                self._element("pyXML", encoded_xml),
+            ]
+        )
+        return decode_zip(self._call("getTimbreCFDi", fields))

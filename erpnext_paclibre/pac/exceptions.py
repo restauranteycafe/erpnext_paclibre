@@ -15,3 +15,6 @@ class CertificaCFDIResponseError(CertificaCFDIError):
 
 class CertificaCFDIInvalidResponse(CertificaCFDIError):
     """PAC returned an unexpected response."""
+
+class PacError(Exception):
+    """Error reportado por el PAC/SAT dentro de la respuesta (manual p. 36)."""
