@@ -1,32 +1,77 @@
-"""Parseo de respuestas del PAC: distingue CFDI timbrado de errores."""
+"""Utilities for parsing responses from the CertificaCFDI PAC web service.
 
-from lxml import etree
+The PAC returns both successful stamps and errors as a ZIP-compressed,
+Base64-encoded XML payload, even when the HTTP response is 200. Errors are
+returned as an XML document containing an <Error codigo="..." mensaje="..."/>
+node, so they must be detected before attempting to extract the stamped CFDI.
+"""
+
+import base64
+import io
+import zipfile
+from xml.etree import ElementTree
+
+
+class PacError(Exception):
+    """Error returned by the PAC (CertificaCFDI) inside a response payload.
+
+    Raised when the response XML contains an <Error codigo=... mensaje=.../>
+    node instead of a stamped CFDI.
+    """
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(f"[{code}] {message}")
+
+
+def _extract_xml(payload: bytes) -> bytes:
+    """Extracts the XML from a Base64-encoded ZIP payload.
+
+    Handles both the case where the payload is a Base64 string encoding a ZIP
+    file and the (less common) case where it is the raw XML directly.
+    """
+    # 1. Decode base64 (strip whitespace/newlines that some clients add)
+    decoded = base64.b64decode(payload.strip())
+
+    # 2. If it is a ZIP archive, extract the first (and usually only) member
+    if decoded[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(decoded)) as zf:
+            return zf.read(zf.namelist()[0])
+
+    # 3. Otherwise assume the bytes are already XML
+    return decoded
 
 
 def parse_pac_response(payload: bytes):
-    """Retorna (tfd_element, root) si es un CFDI timbrado.
+    """Parses a response payload from the PAC.
 
-    Lanza PacError si el payload es una respuesta de error del PAC/SAT
-    (manual p. 36: <Error codigo=... mensaje=.../> dentro del ZIP).
+    Args:
+        payload: The raw response body (ZIP+Base64 encoded XML).
+
+    Returns:
+        bytes: The CFDI XML content when the response is a successful stamp.
+
+    Raises:
+        PacError: When the response contains a PAC/SAT error instead of a
+            stamped voucher.
+        ValueError: When the payload cannot be decoded or parsed at all.
     """
-    root = etree.fromstring(payload)
+    try:
+        xml_content = _extract_xml(payload)
+    except (ValueError, zipfile.BadZipFile) as e:
+        raise ValueError(f"PAC response could not be decoded: {e}") from e
+
+    try:
+        root = ElementTree.fromstring(xml_content)
+    except ElementTree.ParseError as e:
+        raise ValueError(f"PAC response is not valid XML: {e}") from e
 
     error = root.find(".//Error")
     if error is not None:
         raise PacError(
-            f"[{error.get('codigo', '?')}] {error.get('mensaje', 'Error del PAC')}"
+            code=error.get("codigo") or "",
+            message=error.get("mensaje") or "Error desconocido del PAC",
         )
 
-    fault = root.find(".//{http://schemas.xmlsoap.org/soap/envelope/}Fault")
-    if fault is not None:
-        raise PacError(" ".join(fault.itertext()).strip() or "SOAP Fault del PAC")
-
-    tfd = root.find(
-        ".//{http://www.sat.gob.mx/TimbreFiscalDigital}TimbreFiscalDigital"
-    )
-    if tfd is None:
-        raise PacError(
-            "El XML de respuesta no contiene TimbreFiscalDigital ni un error reconocible. "
-            "Revisa el XML crudo guardado en la factura."
-        )
-    return tfd, root
+    return xml_content
