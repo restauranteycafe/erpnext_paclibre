@@ -1,5 +1,4 @@
-import frappe
-from erpnext_paclibre.setup.install import create_custom_fields_def
+from erpnext_paclibre.setup.install import after_install
 
 def execute():
-    create_custom_fields_def()
+    after_install()
